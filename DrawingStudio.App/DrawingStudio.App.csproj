@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Prism.DryIoc" Version="9.0.537" />
+    <PackageReference Include="MaterialDesignThemes" Version="5.1.0" />
+    <PackageReference Include="MaterialDesignColors" Version="3.1.0" />
+    <PackageReference Include="Fluent.Ribbon" Version="10.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DrawingStudio.Core\DrawingStudio.Core.csproj" />
+    <ProjectReference Include="..\DrawingStudio.Infrastructure\DrawingStudio.Infrastructure.csproj" />
+    <ProjectReference Include="..\DrawingStudio.Modules.Canvas\DrawingStudio.Modules.Canvas.csproj" />
+    <ProjectReference Include="..\DrawingStudio.Modules.Toolbar\DrawingStudio.Modules.Toolbar.csproj" />
+    <ProjectReference Include="..\DrawingStudio.Modules.Layers\DrawingStudio.Modules.Layers.csproj" />
+    <ProjectReference Include="..\DrawingStudio.Modules.Property\DrawingStudio.Modules.Property.csproj" />
+  </ItemGroup>
+</Project>
