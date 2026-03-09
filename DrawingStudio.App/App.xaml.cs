@@ -1,4 +1,5 @@
 using DryIoc;
+using DrawingStudio.App.ViewModels;
 using DrawingStudio.Core.Services;
 using DrawingStudio.Infrastructure.Rendering;
 using DrawingStudio.Infrastructure.Services;
@@ -14,7 +15,7 @@ namespace DrawingStudio.App;
 
 public partial class App : PrismApplication
 {
-    protected override Window CreateShell()
+    protected override System.Windows.Window CreateShell()
         => Container.Resolve<MainWindow>();
 
     protected override void RegisterTypes(IContainerRegistry containerRegistry)

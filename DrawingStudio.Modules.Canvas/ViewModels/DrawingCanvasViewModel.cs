@@ -13,33 +13,37 @@ namespace DrawingStudio.Modules.Canvas.ViewModels;
 public class DrawingCanvasViewModel : BindableBase
 {
     // ── 依赖 ─────────────────────────────────────────────────────────────
-    private readonly IDocumentService    _docService;
+    private readonly IDocumentService       _docService;
     private readonly ICommandHistoryService _history;
-    private readonly ISnapService        _snapService;
-    private readonly ISelectionService   _selectionService;
-    private readonly IEventAggregator    _events;
+    private readonly ISnapService           _snapService;
+    private readonly ISelectionService      _selectionService;
+    private readonly IEventAggregator       _events;
 
     public readonly CoordinateTransform Transform;
     public readonly DrawingRenderer     Renderer;
 
     // ── 工具 ─────────────────────────────────────────────────────────────
     private IDrawingTool _currentTool;
-    private readonly SelectTool              _selectTool     = new();
-    private readonly LineTool                _lineTool       = new();
-    private readonly CircleTool              _circleTool     = new();
-    private readonly RectangleTool           _rectTool       = new();
-    private readonly PolylineTool            _polylineTool   = new();
-    private readonly LinearDimensionTool     _dimensionTool  = new();
+    private readonly SelectTool          _selectTool    = new();
+    private readonly LineTool            _lineTool      = new();
+    private readonly CircleTool          _circleTool    = new();
+    private readonly RectangleTool       _rectTool      = new();
+    private readonly PolylineTool        _polylineTool  = new();
+    private readonly LinearDimensionTool _dimensionTool = new();
 
-    // ── 状态 ─────────────────────────────────────────────────────────────
+    // ── 平移状态（用屏幕坐标追踪，避免浮点漂移）─────────────────────────
     private bool   _isPanning;
-    private Point2D _panStartWorld;
-    private double _viewportWidth;
-    private double _viewportHeight;
-    private SnapResult? _currentSnap;
-    private bool _isInitialized;
+    private double _panLastScreenX;
+    private double _panLastScreenY;
 
-    // ── 对外暴露（供 View 绑定）─────────────────────────────────────────
+    // ── 视口 ─────────────────────────────────────────────────────────────
+    private double    _viewportWidth;
+    private double    _viewportHeight;
+    private bool      _isInitialized;
+    private SnapResult? _currentSnap;
+    private Point2D?  _cursorWorldPos;  // 当前鼠标在图纸中的位置（用于十字线+标尺指示）
+
+    // ── 对外绑定 ─────────────────────────────────────────────────────────
     private DrawingToolType _activeToolType = DrawingToolType.Select;
     public DrawingToolType ActiveToolType
     {
@@ -78,15 +82,13 @@ public class DrawingCanvasViewModel : BindableBase
         BindToolEvents(_dimensionTool);
         _selectTool.RectangleSelectionCompleted += OnRectangleSelection;
 
-        // 订阅工具切换事件
         _events.GetEvent<ToolChangedEvent>()
             .Subscribe(OnToolChanged, ThreadOption.UIThread);
 
-        // 文档变化时重绘
         _docService.ActiveDocumentChanged += (_, _) => RequestRedraw();
     }
 
-    // ── 视口初始化 ────────────────────────────────────────────────────────
+    // ── 视口 ─────────────────────────────────────────────────────────────
 
     public void OnViewportSizeChanged(double width, double height)
     {
@@ -100,50 +102,53 @@ public class DrawingCanvasViewModel : BindableBase
                 Document.PageSettings.PageHeight,
                 width, height);
             _isInitialized = true;
+            PublishZoom();
         }
         RequestRedraw();
     }
 
-    // ── 鼠标事件处理 ─────────────────────────────────────────────────────
+    // ── 鼠标事件 ─────────────────────────────────────────────────────────
 
     public void OnMouseWheel(double screenX, double screenY, int delta)
     {
-        var factor = delta > 0 ? 1.15 : 1.0 / 1.15;
+        // 每格滚轮缩放 20%，比原来 15% 更明显
+        var factor = delta > 0 ? 1.2 : 1.0 / 1.2;
         Transform.ZoomAt(screenX, screenY, factor);
-        _events.GetEvent<StatusBarUpdateEvent>()
-            .Publish(new StatusBarPayload($"缩放: {Transform.Scale * 100:F0}%"));
+        PublishZoom();
         RequestRedraw();
     }
 
     public void OnMouseDown(double screenX, double screenY, MouseButton button, ModifierKeys modifiers)
     {
-        var worldPos = GetSnappedWorldPos(screenX, screenY);
-
         if (button == MouseButton.Middle)
         {
-            _isPanning    = true;
-            _panStartWorld = Transform.ToWorld(screenX, screenY);
+            _isPanning      = true;
+            _panLastScreenX = screenX;
+            _panLastScreenY = screenY;
             return;
         }
 
+        var worldPos = GetSnappedWorldPos(screenX, screenY);
         _currentTool.OnMouseDown(worldPos, button, modifiers);
         RequestRedraw();
     }
 
     public void OnMouseMove(double screenX, double screenY, ModifierKeys modifiers)
     {
-        var rawWorld = Transform.ToWorld(screenX, screenY);
-
-        // 平移
+        // ── 平移（中键拖动）────────────────────────────────────────────
         if (_isPanning)
         {
-            var dx = screenX - (Transform.TranslateX + _panStartWorld.X * Transform.Scale);
-            var dy = screenY - (Transform.TranslateY + _panStartWorld.Y * Transform.Scale);
-            Transform.Pan(dx, dy);
-            _panStartWorld = rawWorld;
+            // 直接用屏幕像素差值，简单可靠
+            Transform.Pan(screenX - _panLastScreenX, screenY - _panLastScreenY);
+            _panLastScreenX = screenX;
+            _panLastScreenY = screenY;
             RequestRedraw();
             return;
         }
+
+        // ── 正常鼠标移动 ────────────────────────────────────────────────
+        var rawWorld = Transform.ToWorld(screenX, screenY);
+        _cursorWorldPos = rawWorld;
 
         // 捕捉
         _currentSnap = Document != null
@@ -154,9 +159,9 @@ public class DrawingCanvasViewModel : BindableBase
         var worldPos = _currentSnap?.Point ?? rawWorld;
         _currentTool.OnMouseMove(worldPos, modifiers);
 
-        // 更新状态栏
+        // 更新状态栏（坐标 + 捕捉提示）
         _events.GetEvent<StatusBarUpdateEvent>()
-            .Publish(new StatusBarPayload(GetSnapStatusMessage(), worldPos.X, worldPos.Y));
+            .Publish(new StatusBarPayload(GetStatusMessage(), worldPos.X, worldPos.Y));
 
         RequestRedraw();
     }
@@ -181,14 +186,14 @@ public class DrawingCanvasViewModel : BindableBase
         switch (key)
         {
             case Key.Z when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
-                if (Document != null) _history.Undo(Document);
-                break;
+                if (Document != null) { _history.Undo(Document); RequestRedraw(); }
+                return;
             case Key.Y when Keyboard.Modifiers.HasFlag(ModifierKeys.Control):
-                if (Document != null) _history.Redo(Document);
-                break;
+                if (Document != null) { _history.Redo(Document); RequestRedraw(); }
+                return;
             case Key.Delete:
                 DeleteSelected();
-                break;
+                return;
             case Key.Escape:
                 _currentTool.Reset();
                 _selectionService.ClearSelection();
@@ -197,16 +202,34 @@ public class DrawingCanvasViewModel : BindableBase
         RequestRedraw();
     }
 
-    // ── 渲染数据访问（供 View 调用）────────────────────────────────────────
+    /// <summary>F 键：适合页面</summary>
+    public void FitToPage()
+    {
+        if (Document == null || _viewportWidth == 0) return;
+        Transform.FitToPage(
+            Document.PageSettings.PageWidth,
+            Document.PageSettings.PageHeight,
+            _viewportWidth, _viewportHeight);
+        PublishZoom();
+        RequestRedraw();
+    }
 
-    public DrawingElement? GetPreviewElement() => _currentTool.PreviewElement;
+    // ── 渲染数据（供 View 调用）───────────────────────────────────────────
 
-    public Rect2D? GetSelectionRect() => _activeToolType == DrawingToolType.Select
-        ? _selectTool.SelectionRect : null;
+    public DrawingElement? GetPreviewElement()    => _currentTool.PreviewElement;
+    public SnapResult?      GetCurrentSnap()      => _currentSnap;
+    public Point2D?         GetCursorWorldPos()   => _cursorWorldPos;
 
-    public SnapResult? GetCurrentSnap() => _currentSnap;
+    public (Rect2D? Rect, bool IsCrossing) GetSelectionInfo()
+    {
+        if (_activeToolType != DrawingToolType.Select) return (null, false);
+        return (_selectTool.SelectionRect, _selectTool.IsCrossing);
+    }
 
-    // ── 私有方法 ──────────────────────────────────────────────────────────
+    // ── 工具是否需要显示十字光标 ─────────────────────────────────────────
+    public bool ShowCrosshair => _activeToolType != DrawingToolType.Select || _currentTool.IsActive;
+
+    // ── 私有 ─────────────────────────────────────────────────────────────
 
     private void OnToolChanged(DrawingToolType toolType)
     {
@@ -214,26 +237,23 @@ public class DrawingCanvasViewModel : BindableBase
         ActiveToolType = toolType;
         _currentTool = toolType switch
         {
-            DrawingToolType.Line             => _lineTool,
-            DrawingToolType.Circle           => _circleTool,
-            DrawingToolType.Rectangle        => _rectTool,
-            DrawingToolType.Polyline         => _polylineTool,
-            DrawingToolType.LinearDimension  => _dimensionTool,
-            _                                => _selectTool
+            DrawingToolType.Line            => _lineTool,
+            DrawingToolType.Circle          => _circleTool,
+            DrawingToolType.Rectangle       => _rectTool,
+            DrawingToolType.Polyline        => _polylineTool,
+            DrawingToolType.LinearDimension => _dimensionTool,
+            _                               => _selectTool
         };
     }
 
     private void BindToolEvents(IDrawingTool tool)
-    {
-        tool.ElementCreated += OnElementCreated;
-    }
+        => tool.ElementCreated += OnElementCreated;
 
     private void OnElementCreated(object? sender, DrawingElement element)
     {
         if (Document == null) return;
         element.LayerId = Document.ActiveLayer.Id.ToString();
-        var cmd = new AddElementCommand(element);
-        _history.Execute(cmd, Document);
+        _history.Execute(new AddElementCommand(element), Document);
         _events.GetEvent<RedrawRequestedEvent>().Publish();
     }
 
@@ -248,9 +268,9 @@ public class DrawingCanvasViewModel : BindableBase
     private void DeleteSelected()
     {
         if (Document == null || !_selectionService.HasSelection) return;
-        var cmd = new DeleteElementsCommand(_selectionService.SelectedElements);
-        _history.Execute(cmd, Document);
+        _history.Execute(new DeleteElementsCommand(_selectionService.SelectedElements), Document);
         _selectionService.ClearSelection();
+        RequestRedraw();
     }
 
     private Point2D GetSnappedWorldPos(double screenX, double screenY)
@@ -262,21 +282,28 @@ public class DrawingCanvasViewModel : BindableBase
         return _currentSnap?.Point ?? raw;
     }
 
-    private string GetSnapStatusMessage() => _currentSnap?.Mode switch
+    private void PublishZoom()
     {
-        SnapMode.Endpoint    => "端点",
-        SnapMode.Midpoint    => "中点",
-        SnapMode.Center      => "圆心",
-        SnapMode.Grid        => "网格",
-        SnapMode.Perpendicular => "垂足",
+        _events.GetEvent<StatusBarUpdateEvent>()
+            .Publish(new StatusBarPayload($"缩放: {Transform.ZoomPercent:F0}%"));
+    }
+
+    private string GetStatusMessage() => _currentSnap?.Mode switch
+    {
+        SnapMode.Endpoint      => "▣ 端点",
+        SnapMode.Midpoint      => "▲ 中点",
+        SnapMode.Center        => "◎ 圆心",
+        SnapMode.Grid          => "⊹ 网格",
+        SnapMode.Perpendicular => "⊥ 垂足",
         _ => ActiveToolType switch
         {
-            DrawingToolType.Select          => "选择",
-            DrawingToolType.Line            => _lineTool.IsActive ? "指定下一点（Shift=正交）" : "指定第一点",
-            DrawingToolType.Circle          => _circleTool.IsActive ? "指定半径" : "指定圆心",
+            DrawingToolType.Select          => _selectionService.HasSelection
+                ? $"已选 {_selectionService.SelectedElements.Count} 个对象" : "选择",
+            DrawingToolType.Line            => _lineTool.IsActive ? "指定下一点 (Shift=正交, Esc=取消)" : "指定第一点",
+            DrawingToolType.Circle          => _circleTool.IsActive ? "指定半径点" : "指定圆心",
             DrawingToolType.Rectangle       => _rectTool.IsActive ? "指定对角点" : "指定第一个角点",
-            DrawingToolType.Polyline        => _polylineTool.IsActive ? "指定下一点（右键结束）" : "指定第一点",
-            DrawingToolType.LinearDimension => _dimensionTool.IsActive ? "指定第二点" : "指定第一点",
+            DrawingToolType.Polyline        => _polylineTool.IsActive ? "指定下一点 (右键=结束, Enter=完成)" : "指定第一点",
+            DrawingToolType.LinearDimension => _dimensionTool.IsActive ? "指定第二个测量点" : "指定第一个测量点",
             _ => "就绪"
         }
     };

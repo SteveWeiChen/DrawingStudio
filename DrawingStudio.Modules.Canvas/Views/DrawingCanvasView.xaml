@@ -14,8 +14,6 @@
                         MouseDown="OnMouseDown"
                         MouseMove="OnMouseMove"
                         MouseUp="OnMouseUp"
-                        MouseLeftButtonDown="OnMouseLeftButtonDown"
-                        Cursor="{Binding CanvasCursor}"
                         ClipToBounds="True"
                         Focusable="True"/>
 

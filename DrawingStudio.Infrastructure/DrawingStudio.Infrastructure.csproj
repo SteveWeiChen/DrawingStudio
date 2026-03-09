@@ -9,7 +9,7 @@
     <PackageReference Include="Prism.DryIoc" Version="9.0.537" />
     <PackageReference Include="SkiaSharp" Version="2.88.7" />
     <PackageReference Include="SkiaSharp.Views.WPF" Version="2.88.7" />
-    <PackageReference Include="netDxf" Version="3.0.0" />
+    <PackageReference Include="netDxf" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DrawingStudio.Core\DrawingStudio.Core.csproj" />

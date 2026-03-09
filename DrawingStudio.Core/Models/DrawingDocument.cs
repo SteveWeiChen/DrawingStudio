@@ -13,7 +13,7 @@ public class DrawingDocument : INotifyPropertyChanged
     private string _title = "未命名图纸";
     private string? _filePath;
     private bool _isDirty;
-    private DrawingLayer _activeLayer;
+    private DrawingLayer _activeLayer = null!; // 由 CreateNew 设置，构造后不直接使用
 
     public Guid Id { get; } = Guid.NewGuid();
 

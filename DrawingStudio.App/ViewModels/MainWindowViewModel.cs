@@ -64,6 +64,18 @@ public class MainWindowViewModel : BindableBase
         StatusMessage = payload.Message;
         if (payload.CursorX.HasValue) CursorX = payload.CursorX.Value;
         if (payload.CursorY.HasValue) CursorY = payload.CursorY.Value;
+
+        // 解析缩放百分比（格式："缩放: 75%"）
+        if (payload.Message.StartsWith("缩放:") &&
+            payload.Message.EndsWith("%"))
+        {
+            var numStr = payload.Message
+                .Replace("缩放:", "")
+                .Replace("%", "")
+                .Trim();
+            if (double.TryParse(numStr, out var pct))
+                ZoomPercent = pct;
+        }
     }
 
     private void OnActiveDocumentChanged(object? sender, Core.Models.DrawingDocument? doc)

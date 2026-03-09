@@ -60,28 +60,72 @@
 
                         <!-- 可见性 -->
                         <ToggleButton Grid.Column="0"
-                                      Style="{StaticResource MaterialDesignIconToggleButton}"
+                                      Style="{StaticResource MaterialDesignFlatToggleButton}"
                                       IsChecked="{Binding IsVisible}"
                                       Width="20" Height="20">
                             <ToggleButton.Content>
-                                <md:PackIcon Kind="Eye" Width="14" Height="14"/>
+                                <Grid>
+                                    <md:PackIcon Kind="Eye" Width="14" Height="14">
+                                        <md:PackIcon.Style>
+                                            <Style TargetType="md:PackIcon">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </md:PackIcon.Style>
+                                    </md:PackIcon>
+                                    <md:PackIcon Kind="EyeOff" Width="14" Height="14">
+                                        <md:PackIcon.Style>
+                                            <Style TargetType="md:PackIcon">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </md:PackIcon.Style>
+                                    </md:PackIcon>
+                                </Grid>
                             </ToggleButton.Content>
-                            <ToggleButton.CheckedContent>
-                                <md:PackIcon Kind="EyeOff" Width="14" Height="14"/>
-                            </ToggleButton.CheckedContent>
                         </ToggleButton>
 
                         <!-- 锁定 -->
                         <ToggleButton Grid.Column="1"
-                                      Style="{StaticResource MaterialDesignIconToggleButton}"
+                                      Style="{StaticResource MaterialDesignFlatToggleButton}"
                                       IsChecked="{Binding IsLocked}"
                                       Width="20" Height="20">
                             <ToggleButton.Content>
-                                <md:PackIcon Kind="LockOpenVariant" Width="14" Height="14"/>
+                                <Grid>
+                                    <md:PackIcon Kind="LockOpenVariant" Width="14" Height="14">
+                                        <md:PackIcon.Style>
+                                            <Style TargetType="md:PackIcon">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </md:PackIcon.Style>
+                                    </md:PackIcon>
+                                    <md:PackIcon Kind="Lock" Width="14" Height="14">
+                                        <md:PackIcon.Style>
+                                            <Style TargetType="md:PackIcon">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </md:PackIcon.Style>
+                                    </md:PackIcon>
+                                </Grid>
                             </ToggleButton.Content>
-                            <ToggleButton.CheckedContent>
-                                <md:PackIcon Kind="Lock" Width="14" Height="14"/>
-                            </ToggleButton.CheckedContent>
                         </ToggleButton>
 
                         <!-- 颜色块 -->

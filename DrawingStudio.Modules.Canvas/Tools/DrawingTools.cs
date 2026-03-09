@@ -252,6 +252,9 @@ public class SelectTool : IDrawingTool
 
     public Rect2D? SelectionRect { get; private set; }
 
+    /// <summary>当前是否为交叉选择（鼠标在起点左侧时为交叉，绿色框）</summary>
+    public bool IsCrossing { get; private set; }
+
     public event EventHandler<DrawingElement>? ElementCreated;
 
     /// <summary>框选完成时触发，携带框选矩形 + 是否为交叉选择</summary>
@@ -269,6 +272,7 @@ public class SelectTool : IDrawingTool
         if (_selectionStart == null) return;
         _isDraggingSelection = true;
         SelectionRect = Rect2D.FromPoints(_selectionStart.Value, worldPos);
+        IsCrossing = worldPos.X < _selectionStart.Value.X;
     }
 
     public void OnMouseUp(Point2D worldPos, MouseButton button, ModifierKeys modifiers)
@@ -294,6 +298,7 @@ public class SelectTool : IDrawingTool
         _selectionStart = null;
         _isDraggingSelection = false;
         SelectionRect = null;
+        IsCrossing = false;
     }
 }
 

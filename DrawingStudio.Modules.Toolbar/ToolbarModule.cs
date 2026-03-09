@@ -1,7 +1,7 @@
 using DrawingStudio.Modules.Toolbar.Views;
 using Prism.Ioc;
 using Prism.Modularity;
-using Prism.Regions;
+using Prism.Navigation.Regions;
 
 namespace DrawingStudio.Modules.Toolbar;
 

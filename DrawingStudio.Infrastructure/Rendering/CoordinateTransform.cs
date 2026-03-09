@@ -5,22 +5,30 @@ namespace DrawingStudio.Infrastructure.Rendering;
 /// <summary>
 /// 屏幕像素坐标 ↔ 图纸毫米坐标 双向转换。
 /// 维护 ViewMatrix：平移(TX, TY) + 缩放(Scale)。
-/// 
+///
 /// 屏幕坐标系：原点在控件左上角，向右/向下为正
 /// 图纸坐标系：原点在纸张左上角，向右/向下为正，单位毫米
+///
+/// 缩放百分比基准：96 DPI 下 1mm = 3.7795px，此时 ZoomPercent = 100%
 /// </summary>
 public class CoordinateTransform
 {
-    private double _scale = 2.0;    // 初始：1mm = 2px
-    private double _tx = 40.0;      // 平移X（像素）
-    private double _ty = 40.0;      // 平移Y（像素）
+    // 96 DPI 下的自然比例：1mm 在屏幕上的像素数 = 96 / 25.4
+    public const double NaturalScale = 96.0 / 25.4; // ≈ 3.7795 px/mm
 
-    public double Scale => _scale;
+    private double _scale = NaturalScale; // 默认 100%
+    private double _tx = 40.0;            // 平移X（像素）
+    private double _ty = 40.0;            // 平移Y（像素）
+
+    public double Scale      => _scale;
     public double TranslateX => _tx;
     public double TranslateY => _ty;
 
-    public const double MinScale = 0.1;
-    public const double MaxScale = 50.0;
+    /// <summary>当前缩放百分比（100% = 屏幕上 1mm 显示为物理 1mm）</summary>
+    public double ZoomPercent => _scale / NaturalScale * 100.0;
+
+    public const double MinScale = NaturalScale * 0.05;  //  5%
+    public const double MaxScale = NaturalScale * 50.0;  // 5000%
 
     // ── 坐标转换 ──────────────────────────────────────────────────────────
 
@@ -62,15 +70,26 @@ public class CoordinateTransform
         _ty += deltaY;
     }
 
-    /// <summary>重置到初始视图，纸张在视口中居中</summary>
+    /// <summary>重置到初始视图，纸张在视口中居中显示</summary>
     public void FitToPage(double pageWidthMm, double pageHeightMm,
-        double viewportWidth, double viewportHeight, double padding = 40)
+        double viewportWidth, double viewportHeight, double padding = 48)
     {
         var scaleX = (viewportWidth  - padding * 2) / pageWidthMm;
         var scaleY = (viewportHeight - padding * 2) / pageHeightMm;
         _scale = Math.Min(scaleX, scaleY);
         _tx = (viewportWidth  - pageWidthMm  * _scale) / 2;
         _ty = (viewportHeight - pageHeightMm * _scale) / 2;
+    }
+
+    /// <summary>缩放到指定百分比，以视口中心为锚点</summary>
+    public void ZoomToPercent(double percent, double viewportWidth, double viewportHeight)
+    {
+        var newScale = Math.Clamp(NaturalScale * percent / 100.0, MinScale, MaxScale);
+        var anchorX = viewportWidth  / 2;
+        var anchorY = viewportHeight / 2;
+        _tx = anchorX - (anchorX - _tx) * (newScale / _scale);
+        _ty = anchorY - (anchorY - _ty) * (newScale / _scale);
+        _scale = newScale;
     }
 
     /// <summary>当前视图可见的图纸区域（毫米）</summary>
