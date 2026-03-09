@@ -131,7 +131,13 @@ public class RibbonToolbarViewModel : BindableBase
             () => _history.CanRedo);
 
         DeleteSelectedCommand = new DelegateCommand(() =>
-            _events.GetEvent<ToolChangedEvent>().Publish(DrawingToolType.Select)); // 通过 Canvas 处理
+        {
+            if (_docService.ActiveDocument == null || !_selection.HasSelection) return;
+            var cmd = new DrawingStudio.Core.Commands.DeleteElementsCommand(_selection.SelectedElements);
+            _history.Execute(cmd, _docService.ActiveDocument);
+            _selection.ClearSelection();
+            _events.GetEvent<RedrawRequestedEvent>().Publish();
+        }, () => _selection.HasSelection);
 
         SelectAllCommand = new DelegateCommand(() =>
         {
@@ -148,10 +154,13 @@ public class RibbonToolbarViewModel : BindableBase
 
         // ── 视图命令 ──────────────────────────────────────────────
         FitToPageCommand = new DelegateCommand(() =>
-            _events.GetEvent<ToolChangedEvent>().Publish(DrawingToolType.Select)); // Canvas 监听后自行处理
-        ZoomInCommand  = new DelegateCommand(() => _events.GetEvent<RedrawRequestedEvent>().Publish());
-        ZoomOutCommand = new DelegateCommand(() => _events.GetEvent<RedrawRequestedEvent>().Publish());
-        Zoom100Command = new DelegateCommand(() => _events.GetEvent<RedrawRequestedEvent>().Publish());
+            _events.GetEvent<FitToPageEvent>().Publish());
+        ZoomInCommand  = new DelegateCommand(() =>
+            _events.GetEvent<ZoomStepEvent>().Publish(1.25));
+        ZoomOutCommand = new DelegateCommand(() =>
+            _events.GetEvent<ZoomStepEvent>().Publish(1.0 / 1.25));
+        Zoom100Command = new DelegateCommand(() =>
+            _events.GetEvent<ZoomStepEvent>().Publish(0)); // 0 = reset to 100%
 
         // ── 导出命令（桩，后续实现）───────────────────────────────
         ExportDxfCommand    = new DelegateCommand(() => { /* TODO */ });

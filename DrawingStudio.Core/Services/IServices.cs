@@ -5,16 +5,9 @@ namespace DrawingStudio.Core.Services;
 
 // ── 文档服务 ──────────────────────────────────────────────────────────────────
 
-/// <summary>
-/// 管理图纸文档的生命周期。
-/// 单文档时只有一个激活文档；未来多文档扩展只需改此接口的实现。
-/// </summary>
 public interface IDocumentService
 {
-    /// <summary>当前激活的文档</summary>
     DrawingDocument? ActiveDocument { get; }
-
-    /// <summary>激活文档变化时触发</summary>
     event EventHandler<DrawingDocument?> ActiveDocumentChanged;
 
     DrawingDocument NewDocument();
@@ -24,7 +17,7 @@ public interface IDocumentService
     void CloseDocument(DrawingDocument document);
 }
 
-// ── 命令历史服务（撤销/重做）─────────────────────────────────────────────────
+// ── 命令历史服务 ──────────────────────────────────────────────────────────────
 
 public interface ICommandHistoryService
 {
@@ -32,7 +25,6 @@ public interface ICommandHistoryService
     bool CanRedo { get; }
     string? UndoDescription { get; }
     string? RedoDescription { get; }
-
     event EventHandler HistoryChanged;
 
     void Execute(IDrawingCommand command, DrawingDocument document);
@@ -45,34 +37,28 @@ public interface ICommandHistoryService
 
 public enum SnapMode
 {
-    None        = 0,
-    Endpoint    = 1 << 0,
-    Midpoint    = 1 << 1,
-    Center      = 1 << 2,
+    None          = 0,
+    Endpoint      = 1 << 0,
+    Midpoint      = 1 << 1,
+    Center        = 1 << 2,
     Perpendicular = 1 << 3,
-    Grid        = 1 << 4,
+    Grid          = 1 << 4,
 }
 
 public record SnapResult(Point2D Point, SnapMode Mode);
 
 public interface ISnapService
 {
-    /// <summary>当前启用的捕捉模式（可按位组合）</summary>
     SnapMode EnabledModes { get; set; }
-
-    /// <summary>网格间距（毫米）</summary>
     double GridSpacing { get; set; }
-
     bool IsGridVisible { get; set; }
 
-    /// <summary>
-    /// 在给定的图元集合中查找最近捕捉点。
-    /// </summary>
-    /// <param name="cursor">鼠标在图纸坐标系中的位置（毫米）</param>
+    /// <param name="cursor">鼠标图纸坐标</param>
     /// <param name="elements">候选图元</param>
     /// <param name="tolerance">捕捉容差（毫米）</param>
-    SnapResult? FindSnap(Point2D cursor,
-        IEnumerable<DrawingElement> elements, double tolerance);
+    /// <param name="fromPoint">当前线段起点，用于垂足捕捉（可为null）</param>
+    SnapResult? FindSnap(Point2D cursor, IEnumerable<DrawingElement> elements,
+        double tolerance, Point2D? fromPoint = null);
 }
 
 // ── 选择服务 ──────────────────────────────────────────────────────────────────
@@ -81,7 +67,6 @@ public interface ISelectionService
 {
     IReadOnlyList<DrawingElement> SelectedElements { get; }
     bool HasSelection { get; }
-
     event EventHandler SelectionChanged;
 
     void Select(DrawingElement element, bool addToSelection = false);

@@ -36,6 +36,8 @@ public class LineTool : IDrawingTool
     private Point2D? _firstPoint;
 
     public bool IsActive => _firstPoint.HasValue;
+    /// <summary>当前线段的起点（用于垂足捕捉），未开始时为 null</summary>
+    public Point2D? FirstPoint => _firstPoint;
     public DrawingElement? PreviewElement { get; private set; }
 
     public event EventHandler<DrawingElement>? ElementCreated;

@@ -7,33 +7,40 @@ namespace DrawingStudio.Infrastructure.Services;
 public class SnapService : ISnapService
 {
     public SnapMode EnabledModes { get; set; } =
-        SnapMode.Endpoint | SnapMode.Midpoint | SnapMode.Center | SnapMode.Grid;
+        SnapMode.Endpoint | SnapMode.Midpoint | SnapMode.Center |
+        SnapMode.Perpendicular | SnapMode.Grid;
 
-    public double GridSpacing { get; set; } = 5.0; // mm
+    public double GridSpacing { get; set; } = 5.0;
     public bool IsGridVisible { get; set; } = true;
 
-    public SnapResult? FindSnap(Point2D cursor,
-        IEnumerable<DrawingElement> elements, double tolerance)
+    public SnapResult? FindSnap(Point2D cursor, IEnumerable<DrawingElement> elements,
+        double tolerance, Point2D? fromPoint = null)
     {
-        SnapResult? best = null;
-        double bestDist = tolerance;
+        SnapResult? best     = null;
+        double      bestDist = tolerance;
 
         foreach (var elem in elements)
         {
-            var candidates = GetSnapPoints(elem);
-            foreach (var (pt, mode) in candidates)
+            // ── 端点 / 中点 / 圆心 ────────────────────────────────────────
+            foreach (var (pt, mode) in GetGeometricSnapPoints(elem))
             {
                 if (!EnabledModes.HasFlag(mode)) continue;
-                var dist = cursor.DistanceTo(pt);
-                if (dist < bestDist)
+                var d = cursor.DistanceTo(pt);
+                if (d < bestDist) { bestDist = d; best = new SnapResult(pt, mode); }
+            }
+
+            // ── 垂足捕捉 ──────────────────────────────────────────────────
+            if (fromPoint.HasValue && EnabledModes.HasFlag(SnapMode.Perpendicular))
+            {
+                foreach (var foot in GetPerpendicularPoints(elem, fromPoint.Value))
                 {
-                    bestDist = dist;
-                    best = new SnapResult(pt, mode);
+                    var d = cursor.DistanceTo(foot);
+                    if (d < bestDist) { bestDist = d; best = new SnapResult(foot, SnapMode.Perpendicular); }
                 }
             }
         }
 
-        // 网格捕捉（优先级最低）
+        // ── 网格（优先级最低）─────────────────────────────────────────────
         if (best == null && EnabledModes.HasFlag(SnapMode.Grid))
         {
             var gridPt = SnapToGrid(cursor);
@@ -44,47 +51,109 @@ public class SnapService : ISnapService
         return best;
     }
 
-    private IEnumerable<(Point2D Point, SnapMode Mode)> GetSnapPoints(DrawingElement elem)
+    // ── 几何捕捉点（端点/中点/圆心）──────────────────────────────────────────
+
+    private static IEnumerable<(Point2D Point, SnapMode Mode)> GetGeometricSnapPoints(
+        DrawingElement elem) => elem switch
     {
-        return elem switch
-        {
-            LineElement line =>
-            [
-                (line.Start, SnapMode.Endpoint),
-                (line.End,   SnapMode.Endpoint),
-                (line.Start.MidpointTo(line.End), SnapMode.Midpoint),
-            ],
-            CircleElement circle =>
-            [
-                (circle.Center, SnapMode.Center),
-                (new Point2D(circle.Center.X + circle.Radius, circle.Center.Y), SnapMode.Endpoint),
-                (new Point2D(circle.Center.X - circle.Radius, circle.Center.Y), SnapMode.Endpoint),
-                (new Point2D(circle.Center.X, circle.Center.Y + circle.Radius), SnapMode.Endpoint),
-                (new Point2D(circle.Center.X, circle.Center.Y - circle.Radius), SnapMode.Endpoint),
-            ],
-            ArcElement arc =>
-            [
-                (arc.Center, SnapMode.Center),
-                (ArcEndpoint(arc, arc.StartAngle), SnapMode.Endpoint),
-                (ArcEndpoint(arc, arc.EndAngle),   SnapMode.Endpoint),
-            ],
-            RectangleElement rect =>
-            [
-                (rect.TopLeft, SnapMode.Endpoint),
-                (new Point2D(rect.TopLeft.X + rect.Width, rect.TopLeft.Y), SnapMode.Endpoint),
-                (new Point2D(rect.TopLeft.X + rect.Width, rect.TopLeft.Y + rect.Height), SnapMode.Endpoint),
-                (new Point2D(rect.TopLeft.X, rect.TopLeft.Y + rect.Height), SnapMode.Endpoint),
-                (new Point2D(rect.TopLeft.X + rect.Width / 2, rect.TopLeft.Y + rect.Height / 2), SnapMode.Center),
-            ],
-            PolylineElement poly => poly.Points
-                .Select((p, i) => (p, SnapMode.Endpoint))
+        LineElement line =>
+        [
+            (line.Start,                           SnapMode.Endpoint),
+            (line.End,                             SnapMode.Endpoint),
+            (line.Start.MidpointTo(line.End),      SnapMode.Midpoint),
+        ],
+        CircleElement c =>
+        [
+            (c.Center, SnapMode.Center),
+            (new Point2D(c.Center.X + c.Radius, c.Center.Y), SnapMode.Endpoint),
+            (new Point2D(c.Center.X - c.Radius, c.Center.Y), SnapMode.Endpoint),
+            (new Point2D(c.Center.X, c.Center.Y + c.Radius), SnapMode.Endpoint),
+            (new Point2D(c.Center.X, c.Center.Y - c.Radius), SnapMode.Endpoint),
+        ],
+        ArcElement arc =>
+        [
+            (arc.Center,                             SnapMode.Center),
+            (ArcPoint(arc, arc.StartAngle),          SnapMode.Endpoint),
+            (ArcPoint(arc, arc.EndAngle),            SnapMode.Endpoint),
+        ],
+        RectangleElement r =>
+        [
+            (r.TopLeft,                                             SnapMode.Endpoint),
+            (new Point2D(r.TopLeft.X + r.Width, r.TopLeft.Y),      SnapMode.Endpoint),
+            (new Point2D(r.TopLeft.X + r.Width, r.TopLeft.Y + r.Height), SnapMode.Endpoint),
+            (new Point2D(r.TopLeft.X,            r.TopLeft.Y + r.Height), SnapMode.Endpoint),
+            // edge midpoints
+            (new Point2D(r.TopLeft.X + r.Width / 2, r.TopLeft.Y),              SnapMode.Midpoint),
+            (new Point2D(r.TopLeft.X + r.Width,      r.TopLeft.Y + r.Height / 2), SnapMode.Midpoint),
+            (new Point2D(r.TopLeft.X + r.Width / 2, r.TopLeft.Y + r.Height),   SnapMode.Midpoint),
+            (new Point2D(r.TopLeft.X,                r.TopLeft.Y + r.Height / 2), SnapMode.Midpoint),
+        ],
+        PolylineElement poly =>
+            poly.Points.Select((p, _) => (p, SnapMode.Endpoint))
                 .Concat(Enumerable.Range(0, poly.Points.Count - 1)
                     .Select(i => (poly.Points[i].MidpointTo(poly.Points[i + 1]), SnapMode.Midpoint))),
-            _ => []
-        };
+        _ => []
+    };
+
+    // ── 垂足捕捉 ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 返回从 fromPoint 到 elem 各线段的垂足点（只要在容差内就会被主函数筛选）。
+    /// 使用无限延长线，不限于线段范围内。
+    /// </summary>
+    private static IEnumerable<Point2D> GetPerpendicularPoints(
+        DrawingElement elem, Point2D fromPoint)
+    {
+        var segments = GetSegments(elem);
+        foreach (var (s, e) in segments)
+        {
+            var foot = ProjectPointToLine(fromPoint, s, e);
+            if (foot.HasValue) yield return foot.Value;
+        }
     }
 
-    private static Point2D ArcEndpoint(ArcElement arc, double angleDeg)
+    private static IEnumerable<(Point2D S, Point2D E)> GetSegments(DrawingElement elem)
+    {
+        switch (elem)
+        {
+            case LineElement l:
+                yield return (l.Start, l.End);
+                break;
+            case RectangleElement r:
+                var tl = r.TopLeft;
+                var tr = new Point2D(tl.X + r.Width, tl.Y);
+                var br = new Point2D(tl.X + r.Width, tl.Y + r.Height);
+                var bl = new Point2D(tl.X,            tl.Y + r.Height);
+                yield return (tl, tr); yield return (tr, br);
+                yield return (br, bl); yield return (bl, tl);
+                break;
+            case PolylineElement poly:
+                for (int i = 0; i < poly.Points.Count - 1; i++)
+                    yield return (poly.Points[i], poly.Points[i + 1]);
+                if (poly.IsClosed && poly.Points.Count > 1)
+                    yield return (poly.Points[^1], poly.Points[0]);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 将 point 投影到过 segStart→segEnd 的无限直线，返回垂足。
+    /// 若线段长度接近 0 则返回 null。
+    /// </summary>
+    private static Point2D? ProjectPointToLine(Point2D point, Point2D segStart, Point2D segEnd)
+    {
+        var dx = segEnd.X - segStart.X;
+        var dy = segEnd.Y - segStart.Y;
+        var len2 = dx * dx + dy * dy;
+        if (len2 < 1e-10) return null;
+
+        var t = ((point.X - segStart.X) * dx + (point.Y - segStart.Y) * dy) / len2;
+        return new Point2D(segStart.X + t * dx, segStart.Y + t * dy);
+    }
+
+    // ── 辅助 ─────────────────────────────────────────────────────────────────
+
+    private static Point2D ArcPoint(ArcElement arc, double angleDeg)
     {
         var rad = angleDeg * Math.PI / 180;
         return new Point2D(
@@ -92,7 +161,7 @@ public class SnapService : ISnapService
             arc.Center.Y + arc.Radius * Math.Sin(rad));
     }
 
-    private Point2D SnapToGrid(Point2D point) =>
-        new(Math.Round(point.X / GridSpacing) * GridSpacing,
-            Math.Round(point.Y / GridSpacing) * GridSpacing);
+    private Point2D SnapToGrid(Point2D p) =>
+        new(Math.Round(p.X / GridSpacing) * GridSpacing,
+            Math.Round(p.Y / GridSpacing) * GridSpacing);
 }
